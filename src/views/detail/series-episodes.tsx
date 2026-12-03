@@ -56,6 +56,7 @@ import { useSeriesTvdbStills } from "./series-episodes/use-series-tvdb-stills";
 import { TvdbOrderPanel } from "./series-episodes/tvdb-order-panel";
 import { SeasonExplorer } from "./season-explorer";
 import { useSeasonExplorerView } from "./use-season-explorer";
+import { EpisodeRatingsGrid } from "@/lib/src/components/episode-ratings-grid";
 
 export function SeriesEpisodes({
   meta,
@@ -468,19 +469,49 @@ export function SeriesEpisodes({
     },
     [ratingScope],
   );
-  const canonicalRatingSeasons = orderActive
-    ? orderedEpsRaw.map((episode) => episode.seasonNumber)
-    : [active];
-  const selectedRatingSeasons = selectOmdbSeasonsForOrder(
-    canonicalRatingSeasons,
-    visibleRatingSeasons.scope === ratingScope ? visibleRatingSeasons.seasons : [],
-    resumeSeason,
+  const ratingGridSeasons = seasons.filter(
+    (season) => season.seasonNumber >= 1 && season.episodeCount > 0,
   );
+  const showEpisodeRatings = ratingGridSeasons.length >= 2;
+  const canonicalRatingSeasons = showEpisodeRatings
+    ? ratingGridSeasons.map((season) => season.seasonNumber)
+    : orderActive
+      ? orderedEpsRaw.map((episode) => episode.seasonNumber)
+      : [active];
+  const selectedRatingSeasons = showEpisodeRatings
+    ? { lazy: false, seasons: canonicalRatingSeasons }
+    : selectOmdbSeasonsForOrder(
+        canonicalRatingSeasons,
+        visibleRatingSeasons.scope === ratingScope ? visibleRatingSeasons.seasons : [],
+        resumeSeason,
+      );
   const orderedImdbRatings = useEpisodeImdbRatings(
     imdbId,
     selectedRatingSeasons.seasons,
     settings.omdbKey,
   );
+  const episodeRatingItems = useMemo(() => {
+    if (!showEpisodeRatings) return [];
+    const titles = new Map<string, string>();
+    for (const video of cinemetaVideos ?? []) {
+      const season = video.season ?? 0;
+      const episode = video.episode ?? video.number ?? 0;
+      const title = video.name || video.title;
+      if (season > 0 && episode > 0 && title) titles.set(`${season}:${episode}`, title);
+    }
+    return ratingGridSeasons.flatMap((season) =>
+      Array.from({ length: season.episodeCount }, (_, index) => {
+        const episode = index + 1;
+        const key = `${season.seasonNumber}:${episode}`;
+        return {
+          season: season.seasonNumber,
+          episode,
+          title: titles.get(key) ?? `Episode ${episode}`,
+          rating: orderedImdbRatings.get(key) ?? imdbRatings.get(key) ?? null,
+        };
+      }),
+    );
+  }, [showEpisodeRatings, ratingGridSeasons, cinemetaVideos, orderedImdbRatings, imdbRatings]);
   const orderedEps = useMemo(() => {
     // pickLocalizedText keys script tests by ISO-1 ("ko"), not TVDB codes ("kor").
     const lang = metadataLanguage;
@@ -846,6 +877,14 @@ export function SeriesEpisodes({
               <EpisodeJumper scrollRef={scrollRef} totalEpisodes={visibleEpisodes.length} />
             )}
         </>
+      )}
+      {showEpisodeRatings && episodeRatingItems.some((episode) => episode.rating != null) && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-[20px] font-medium tracking-tight text-ink">
+            {t("Episode ratings")}
+          </h3>
+          <EpisodeRatingsGrid episodes={episodeRatingItems} />
+        </section>
       )}
       {watchedMenu && (
         <EpisodeWatchedMenu
