@@ -39,8 +39,14 @@ export function extractSeriesRatings(videos: CinemetaVideo[] = []): EpisodeRatin
  */
 export async function fetchAnimeEpisodeRatings(malId: string | number): Promise<EpisodeRatingItem[]> {
   const cacheKey = `anime-ep-ratings:${malId}`;
-  const cached = await idbCacheGet<EpisodeRatingItem[]>(cacheKey);
-  if (cached) return cached;
+  const cached = await idbCacheGet(cacheKey);
+  if (
+    cached &&
+    Date.now() - cached.at < 24 * 60 * 60 * 1000 &&
+    Array.isArray(cached.data)
+  ) {
+    return cached.data as EpisodeRatingItem[];
+  }
 
   const items: EpisodeRatingItem[] = [];
   let page = 1;
@@ -69,7 +75,7 @@ export async function fetchAnimeEpisodeRatings(malId: string | number): Promise<
     }
 
     if (items.length > 0) {
-      await idbCacheSet(cacheKey, items, 24 * 60 * 60 * 1000);
+      await idbCacheSet(cacheKey, { at: Date.now(), data: items });
     }
   } catch {
     // في حال فشل الشبكة نرجع ما تم جمعه
