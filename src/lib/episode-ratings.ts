@@ -20,7 +20,9 @@ type CinemetaVideo = {
 /**
  * 1. استخراج تقييمات المسلسلات من بيانات Cinemeta الموجودة أصلاً
  */
-export function extractSeriesRatings(videos: CinemetaVideo[] = []): EpisodeRatingItem[] {
+export function extractSeriesRatings(
+  videos: CinemetaVideo[] = [],
+): EpisodeRatingItem[] {
   return videos
     .filter((v) => (v.season ?? 0) > 0)
     .map((v) => {
@@ -37,10 +39,18 @@ export function extractSeriesRatings(videos: CinemetaVideo[] = []): EpisodeRatin
 /**
  * 2. جلب تقييمات حلقات الأنمي من Jikan API (مع كاش 24 ساعة)
  */
-export async function fetchAnimeEpisodeRatings(malId: string | number): Promise<EpisodeRatingItem[]> {
+export async function fetchAnimeEpisodeRatings(
+  malId: string | number,
+): Promise<EpisodeRatingItem[]> {
   const cacheKey = `anime-ep-ratings:${malId}`;
-  const cached = await idbCacheGet<EpisodeRatingItem[]>(cacheKey);
-  if (cached) return cached;
+  const cached = await idbCacheGet(cacheKey);
+  if (
+    cached &&
+    Date.now() - cached.at < 24 * 60 * 60 * 1000 &&
+    Array.isArray(cached.data)
+  ) {
+    return cached.data as EpisodeRatingItem[];
+  }
 
   const items: EpisodeRatingItem[] = [];
   let page = 1;
@@ -48,7 +58,9 @@ export async function fetchAnimeEpisodeRatings(malId: string | number): Promise<
 
   try {
     while (hasNext && page <= 15) {
-      const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`);
+      const res = await fetch(
+        `https://api.jikan.moe/v4/anime/${malId}/episodes?page=${page}`,
+      );
       if (!res.ok) break;
       const json = await res.json();
 
@@ -69,7 +81,7 @@ export async function fetchAnimeEpisodeRatings(malId: string | number): Promise<
     }
 
     if (items.length > 0) {
-      await idbCacheSet(cacheKey, items, 24 * 60 * 60 * 1000);
+      await idbCacheSet(cacheKey, { at: Date.now(), data: items });
     }
   } catch {
     // في حال فشل الشبكة نرجع ما تم جمعه

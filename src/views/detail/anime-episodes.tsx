@@ -88,6 +88,7 @@ import { useEntryEpisodeRatings } from "./use-episode-imdb-ratings";
 import { TvdbOrderPanel } from "./series-episodes/tvdb-order-panel";
 import { SeasonExplorer } from "./season-explorer";
 import { useSeasonExplorerView } from "./use-season-explorer";
+import { EpisodeRatingsGrid } from "@/lib/src/components/episode-ratings-grid";
 import { kitsuSearchAnime, parseKitsuId } from "@/lib/providers/kitsu";
 import { aiIsGroq, aiKey, providerForModel } from "@/lib/ai-models";
 import { animeSeasonKey } from "./anime-episodes/anime-season-key";
@@ -717,6 +718,22 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
     });
     return changed ? out : filled;
   }, [baseDisplay, proxyImages, franchiseEpisodes, artwork, unairedIds, soloEntry]);
+  const episodeRatingItems = useMemo(() => {
+    const items = displayEpisodes
+      .map((episode) => {
+        const season = episode.imdbSeason ?? episode.seasonNumber ?? 1;
+        const number = episode.imdbEpisode ?? episode.number;
+        if (season < 1 || number < 1) return null;
+        return {
+          season,
+          episode: number,
+          title: episode.title || `Episode ${number}`,
+          rating: episode.ratingIsImdb && episode.rating != null ? episode.rating : null,
+        };
+      })
+      .filter((episode): episode is NonNullable<typeof episode> => episode != null);
+    return new Set(items.map((episode) => episode.season)).size >= 2 ? items : [];
+  }, [displayEpisodes]);
   const multiEntryWatched = useEntryTrackerWatched(displayEpisodes);
   const displaySourceId = useMemo(() => {
     const ids = new Set<string>();
@@ -1184,6 +1201,14 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
             />
           )}
         </div>
+      )}
+      {episodeRatingItems.some((episode) => episode.rating != null) && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-[20px] font-medium tracking-tight text-ink">
+            {t("Episode ratings")}
+          </h3>
+          <EpisodeRatingsGrid episodes={episodeRatingItems} />
+        </section>
       )}
       {watchedMenu && (
         <EpisodeWatchedMenu
